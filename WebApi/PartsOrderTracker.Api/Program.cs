@@ -36,9 +36,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
   .AddMicrosoftIdentityWebApi(builder.Configuration.GetSection("AzureAd"));
 builder.Services.AddAuthorization();
 
-//SignalR through Azure SignalR Service (Azure:SignalR:ConnectionString in user-secrets)
-builder.Services.AddSignalR().AddAzureSignalR(
-  builder.Configuration["Azure:SignalR:ConnectionString"]);
+//SignalR: the API hosts the hub itself; the UI connects to /hubs/orders on this app
+builder.Services.AddSignalR();
 
 //Mongo db configuration setup
 var connectionString = builder.Configuration["MongoDb:ConnectionString"];
@@ -52,6 +51,13 @@ var databaseName = builder.Configuration["MongoDb:DatabaseName"];
 if (string.IsNullOrWhiteSpace(databaseName))
 {
   throw new InvalidOperationException("MongoDb:DatabaseName is missing.");
+}
+
+var notifySecret = builder.Configuration["Internal:NotifySecret"];
+if (string.IsNullOrWhiteSpace(notifySecret))
+{
+  throw new InvalidOperationException(
+    "Internal:NotifySecret is missing. Configure it with .NET User Secrets.");
 }
 
 builder.Services.AddSingleton(TimeProvider.System);

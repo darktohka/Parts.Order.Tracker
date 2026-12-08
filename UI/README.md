@@ -33,7 +33,7 @@ communicates with `PartsOrderTracker.API` over HTTPS.
 | UI framework | .NET 10 Blazor WebAssembly |
 | Authentication | Microsoft Entra ID through MSAL |
 | API communication | `HttpClient` with an authorization message handler |
-| Real-time messaging | ASP.NET Core SignalR client with Azure SignalR Service |
+| Real-time messaging | ASP.NET Core SignalR client (hub hosted by the API) |
 | Styling | Bootstrap 5, Bootstrap Icons, and component-scoped CSS |
 | Client-side persistence | Browser `localStorage` |
 | Application language | English |
@@ -61,7 +61,7 @@ UI/
 
 - .NET 10 SDK
 - a running `PartsOrderTracker.API` instance
-- Azure SignalR Service configured for the API
+- the API's SignalR hub available at `/hubs/orders`
 - a Microsoft Entra ID single-page application registration
 - the API application registration and its delegated `access_as_user` scope
 - a status-processing worker that publishes order notifications for live updates
@@ -377,8 +377,9 @@ It reads the signed-in user's object ID from the authentication claims and calls
 Subscribe(userId)
 ```
 
-The API places the connection in the Azure SignalR group named after that user
-ID. The external status-processing worker must send the event to the same group.
+The API places the connection in the SignalR group named after that user
+ID. The external status-processing worker posts the event to the API, which
+sends it to the same group.
 
 ### Notification contract
 
@@ -414,10 +415,10 @@ price.
 
 ```text
 External status worker
-        │  OrderStatusChanged → group: user oid
+        │  POST /internal/orders/notify → group: user oid
         ▼
-Azure SignalR Service
-        │
+API (hosts the SignalR hub)
+        │  OrderStatusChanged
         ▼
 OrderNotificationService
         │
@@ -510,9 +511,8 @@ Browser
 ├── OrderNotificationService
 │       │
 │       └── SignalR HubConnection
-│               └── API /hubs/orders
-│                       └── Azure SignalR Service
-│                               └── external status worker
+│               └── API /hubs/orders (hub hosted by the API)
+│                       └── external status worker (posts to /internal/orders/notify)
 │
 └── Component-scoped and global CSS
 ```
@@ -525,8 +525,8 @@ Typical order flow:
 4. The authorization handler attaches an access token.
 5. The API validates and creates the order.
 6. The UI clears the cart and refreshes the order history.
-7. When the worker later changes the order status, it publishes an
-   `OrderStatusChanged` message to the user's SignalR group.
+7. When the worker later changes the order status, it posts the change to the
+   API, which publishes an `OrderStatusChanged` message to the user's SignalR group.
 8. The UI receives the message and refreshes the order history from the API.
 
 ## Error handling and known behavior
@@ -566,8 +566,8 @@ For each deployed environment:
 
 1. Set the correct `ApiBaseUrl`, `ApiScope`, Entra authority, and SPA client ID.
 2. Register the deployed authentication callback URLs in Microsoft Entra ID.
-3. Configure the API's Azure SignalR connection string and deploy the compatible
-   status-notification publisher.
+3. Configure the shared `Internal:NotifySecret` for the API and the Worker, and
+   deploy the compatible status-notification publisher.
 4. Add the deployed UI origin to the API's CORS policy and allow credentials.
 5. Serve the application and API over HTTPS.
 6. Configure the host to fall back to `index.html` for client-side routes.

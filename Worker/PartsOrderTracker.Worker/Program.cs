@@ -24,6 +24,14 @@ builder.Services.AddOptions<WorkerOptions>()
   .Validate(o => o.BatchSize is >= 1 and <= 1000, "BatchSize must be 1..1000.")
   .ValidateOnStart();
 
+builder.Services.AddOptions<ApiOptions>()
+  .Bind(builder.Configuration.GetSection("Api"))
+  .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _),
+    "Api:BaseUrl must be an absolute URL.")
+  .Validate(o => !string.IsNullOrWhiteSpace(o.NotifySecret),
+    "Api:NotifySecret is missing. It must match the API's Internal:NotifySecret.")
+  .ValidateOnStart();
+
 //Mongo db configuration setup
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IMongoClient>(sp =>
@@ -40,10 +48,19 @@ builder.Services.AddSingleton(sp =>
   return sp.GetRequiredService<IMongoClient>().GetDatabase(options.DatabaseName);
 });
 
-//Order processing: repository, SignalR notifier, processor and the polling loop
-//(the notifier needs Azure:SignalR:ConnectionString in user-secrets)
+//Order processing: repository, API notifier, processor and the polling loop
+//(the notifier posts status changes to the API, which broadcasts them to the UI)
+builder.Services.AddSingleton(serviceProvider =>
+{
+  var options = serviceProvider.GetRequiredService<IOptions<ApiOptions>>().Value;
+  return new HttpClient
+  {
+    BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/"),
+    Timeout = TimeSpan.FromSeconds(10)
+  };
+});
 builder.Services.AddSingleton<IOrderRepository, MongoOrderRepository>();
-builder.Services.AddSingleton<IOrderNotifier, SignalROrderNotifier>();
+builder.Services.AddSingleton<IOrderNotifier, ApiOrderNotifier>();
 
 builder.Services.AddScoped<OrderProcessor>();
 builder.Services.AddHostedService<Worker>();
