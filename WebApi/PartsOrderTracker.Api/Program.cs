@@ -113,6 +113,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<UserService>();
+builder.Services.AddSingleton<PartSeeder>();
 builder.Services.AddScoped<ICurrentUserService, ClaimsCurrentUserService>();
 builder.Services.AddScoped<PartsService>();
 builder.Services.AddScoped<OrdersService>();
@@ -129,6 +130,19 @@ await using (var scope = app.Services.CreateAsyncScope())
   catch (Exception ex)
   {
     app.Logger.LogWarning(ex, "Could not create the users index; it will be retried on first registration.");
+  }
+}
+
+//Seed the sample catalogue on the first start against an empty database.
+await using (var scope = app.Services.CreateAsyncScope())
+{
+  try
+  {
+    await scope.ServiceProvider.GetRequiredService<PartSeeder>().SeedAsync(CancellationToken.None);
+  }
+  catch (Exception ex)
+  {
+    app.Logger.LogWarning(ex, "Could not seed the sample catalogue; it will be retried on the next start.");
   }
 }
 

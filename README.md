@@ -22,3 +22,9 @@ to the Blazor UI. All images are built for `linux/amd64`, also on Apple Silicon.
 
 Users register and sign in with a username and password. Accounts are stored in
 MongoDB; the API hashes passwords with Argon2id and issues its own JWTs.
+
+On the first start against an empty database the API seeds a small sample
+catalogue (`Services/PartSeeder.cs`), reusing the product photos shipped in
+`UI/wwwroot/data/images`, so a fresh deployment immediately has parts to browse
+and order. Seeding is skipped whenever the `parts` collection already holds
+documents, and it is idempotent across restarts.
