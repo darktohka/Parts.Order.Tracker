@@ -1,0 +1,12 @@
+:80 {
+    encode zstd gzip
+
+    # API and SignalR hub live under /api, the SPA under everything else.
+    handle_path /api/* {
+        reverse_proxy api:8080
+    }
+
+    handle {
+        reverse_proxy ui:80
+    }
+}

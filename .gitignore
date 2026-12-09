@@ -363,3 +363,9 @@ FodyWeavers.xsd
 
 # Local UI settings with real Entra ID values (Blazor WebAssembly cannot read user-secrets)
 UI/wwwroot/appsettings.Development.json
+
+# Local docker environment
+docker-compose.env
+
+# Docker bind-mounted data
+/data/
