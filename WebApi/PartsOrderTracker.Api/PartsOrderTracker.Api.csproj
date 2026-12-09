@@ -10,8 +10,10 @@
 	<ItemGroup>
 		<!-- API Description needed for OpenAPI => Swagger -->
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.11" />
-		<!-- Entra ID and token authentication -->
-		<PackageReference Include="Microsoft.Identity.Web" Version="4.0.1" />
+		<!-- JWT bearer token authentication (tokens are issued by this API) -->
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.11" />
+		<!-- Argon2id password hashing (managed implementation) -->
+		<PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
 		<!-- MongoDB queries -->
 		<PackageReference Include="MongoDB.Driver" Version="3.12.0" />
 		<!-- Swagger UI -->

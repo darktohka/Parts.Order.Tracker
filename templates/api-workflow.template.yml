@@ -72,9 +72,9 @@ jobs:
             [
               { "name": "MongoDb__ConnectionString",        "value": "${{ secrets.MONGODB__CONNECTIONSTRING }}",        "slotSetting": false },
               { "name": "MongoDb__DatabaseName",            "value": "${{ secrets.MONGODB__DATABASENAME }}",            "slotSetting": false },
-              { "name": "AzureAd__Instance",                "value": "https://login.microsoftonline.com/",              "slotSetting": false },
-              { "name": "AzureAd__TenantId",                "value": "${{ secrets.AZUREAD__TENANTID }}",                "slotSetting": false },
-              { "name": "AzureAd__ClientId",                "value": "${{ secrets.AZUREAD__CLIENTID }}",                "slotSetting": false },
+              { "name": "Auth__SigningKey",                 "value": "${{ secrets.AUTH__SIGNINGKEY }}",                 "slotSetting": false },
+              { "name": "Auth__Issuer",                     "value": "parts-order-tracker",                             "slotSetting": false },
+              { "name": "Auth__Audience",                   "value": "parts-order-tracker-ui",                          "slotSetting": false },
               { "name": "Internal__NotifySecret",          "value": "${{ secrets.INTERNAL__NOTIFYSECRET }}",           "slotSetting": false },
               { "name": "Api__BaseUrl",                     "value": "https://${{ env.AZURE_WEBAPP_NAME }}.azurewebsites.net", "slotSetting": false },
               { "name": "Api__NotifySecret",                "value": "${{ secrets.INTERNAL__NOTIFYSECRET }}",           "slotSetting": false },

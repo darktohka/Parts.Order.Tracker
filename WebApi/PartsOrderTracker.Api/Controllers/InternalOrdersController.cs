@@ -7,7 +7,7 @@ using PartsOrderTracker.Api.Hubs;
 namespace PartsOrderTracker.Api.Controllers;
 
 // Called by the Worker rather than by users, so it authenticates with a shared secret
-// (Internal:NotifySecret) instead of an Entra ID token.
+// (Internal:NotifySecret) instead of a user login token.
 [ApiController]
 [Route("internal/orders")]
 [AllowAnonymous]

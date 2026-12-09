@@ -1,20 +1,23 @@
-@using Microsoft.AspNetCore.Components.WebAssembly.Authentication
+@using UI.Services.Auth
+@inject JwtAuthenticationStateProvider AuthState
 @inject NavigationManager Navigation
 
 <AuthorizeView>
     <Authorized>
-        <button class="nav-link btn btn-link" @onclick="BeginLogOut">
-            <i class="bi bi-person-fill"></i>Log out (@context.User.Identity?.Name)
+        <span class="nav-user" title="Signed in"><i class="bi bi-person-fill"></i>@context.User.Identity?.Name</span>
+        <button class="nav-link btn btn-link" @onclick="LogOutAsync">
+            <i class="bi bi-box-arrow-right"></i>Log out
         </button>
     </Authorized>
     <NotAuthorized>
-        <a href="authentication/login"><i class="bi bi-person-fill"></i>Log in</a>
+        <a href="login"><i class="bi bi-person-fill"></i>Log in</a>
     </NotAuthorized>
 </AuthorizeView>
 
 @code{
-    public void BeginLogOut()
+    private async Task LogOutAsync()
     {
-        Navigation.NavigateToLogout("authentication/logout");
+        await AuthState.SignOutAsync();
+        Navigation.NavigateTo("login");
     }
 }

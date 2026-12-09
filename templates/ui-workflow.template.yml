@@ -18,10 +18,7 @@ jobs:
       id-token: write
       contents: read
     env:
-      ENTRA_TENANT_ID: ${{ secrets.ENTRA_TENANT_ID }}
-      ENTRA_CLIENT_ID: ${{ secrets.ENTRA_CLIENT_ID }}
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
-      API_SCOPE: ${{ secrets.API_SCOPE }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,17 +27,11 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Inject Entra ID settings
+      - name: Inject API base URL
         run: |
           cat > "$UI_SETTINGS_FILE" <<EOF
           {
-            "AzureAd": {
-              "Authority": "https://login.microsoftonline.com/$ENTRA_TENANT_ID",
-              "ClientId": "$ENTRA_CLIENT_ID",
-              "ValidateAuthority": true
-            },
-            "ApiBaseUrl": "$API_BASE_URL",
-            "ApiScope": "$API_SCOPE"
+            "ApiBaseUrl": "$API_BASE_URL"
           }
           EOF
 

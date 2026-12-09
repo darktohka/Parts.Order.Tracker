@@ -2,7 +2,6 @@ namespace UI.Pages;
 
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using UI.DataType;
 
 public partial class Parts
@@ -64,9 +63,9 @@ public partial class Parts
       var client = HttpClientFactory.CreateClient("PartsApi");
       parts = await client.GetFromJsonAsync<List<Part>>("api/parts");
     }
-    catch(AccessTokenNotAvailableException ex)
+    catch (HttpRequestException)
     {
-      ex.Redirect();
+      // The route is [Authorize]d, so this only happens when the API is unreachable.
     }
   }
 }

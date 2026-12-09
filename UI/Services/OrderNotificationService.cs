@@ -1,8 +1,7 @@
 namespace UI.Services;
 
-using System.Security.Claims;
-using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.SignalR.Client;
+using UI.Services.Auth;
 
 /// <summary>
 /// Keeps a live SignalR connection to the API's "orders" hub and refreshes the
@@ -10,7 +9,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 /// </summary>
 public sealed class OrderNotificationService(
   IConfiguration configuration,
-  AuthenticationStateProvider authStateProvider,
+  JwtAuthenticationStateProvider authState,
   CartService cartService,
   ILogger<OrderNotificationService> logger) : IAsyncDisposable
 {
@@ -26,21 +25,15 @@ public sealed class OrderNotificationService(
       return;
     }
 
-    // The API stamps each order with the signed-in user's object id (oid), so we subscribe
-    // to the group named after that same claim to receive this user's updates.
-    var user = (await authStateProvider.GetAuthenticationStateAsync()).User;
-    var userId = user.FindFirst("oid")?.Value
-      ?? user.FindFirst("http://schemas.microsoft.com/identity/claims/objectidentifier")?.Value
-      ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value
-      ?? user.FindFirst("sub")?.Value;
-    if (string.IsNullOrEmpty(userId))
+    // The hub derives the user's group from the token, so the client only has to present it.
+    if (await authState.GetTokenAsync() is null)
     {
       return;
     }
 
     var hubUrl = $"{configuration["ApiBaseUrl"]!.TrimEnd('/')}/hubs/orders";
     connection = new HubConnectionBuilder()
-      .WithUrl(hubUrl)
+      .WithUrl(hubUrl, options => options.AccessTokenProvider = authState.GetTokenAsync)
       .WithAutomaticReconnect()
       .Build();
 
@@ -52,7 +45,7 @@ public sealed class OrderNotificationService(
     try
     {
       await connection.StartAsync();
-      await connection.InvokeAsync("Subscribe", userId);
+      await connection.InvokeAsync("Subscribe");
     }
     catch (Exception ex)
     {

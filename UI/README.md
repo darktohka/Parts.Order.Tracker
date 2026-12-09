@@ -31,8 +31,8 @@ communicates with `PartsOrderTracker.API` over HTTPS.
 | Area | Technology |
 | --- | --- |
 | UI framework | .NET 10 Blazor WebAssembly |
-| Authentication | Microsoft Entra ID through MSAL |
-| API communication | `HttpClient` with an authorization message handler |
+| Authentication | Self-hosted accounts (username + password, Argon2id hashing, JWT bearer tokens) |
+| API communication | `HttpClient` with a bearer-token message handler |
 | Real-time messaging | ASP.NET Core SignalR client (hub hosted by the API) |
 | Styling | Bootstrap 5, Bootstrap Icons, and component-scoped CSS |
 | Client-side persistence | Browser `localStorage` |
@@ -53,7 +53,7 @@ UI/
 │   ├── appsettings.json    browser-visible runtime configuration
 │   └── index.html          application host page
 ├── App.razor               routing and authorization shell
-├── Program.cs              dependency injection and MSAL setup
+├── Program.cs              dependency injection and authentication setup
 └── UI.csproj               project and package configuration
 ```
 
@@ -62,8 +62,7 @@ UI/
 - .NET 10 SDK
 - a running `PartsOrderTracker.API` instance
 - the API's SignalR hub available at `/hubs/orders`
-- a Microsoft Entra ID single-page application registration
-- the API application registration and its delegated `access_as_user` scope
+- a MongoDB database for the API's account store (configured on the API)
 - a status-processing worker that publishes order notifications for live updates
 - a browser supported by Blazor WebAssembly
 
@@ -87,42 +86,24 @@ expose to users.
 
 ```json
 {
-  "ApiBaseUrl": "https://localhost:7146/",
-  "ApiScope": "api://<api-client-id>/access_as_user",
-  "AzureAd": {
-    "Authority": "https://login.microsoftonline.com/<tenant-id>",
-    "ClientId": "<spa-client-id>",
-    "ValidateAuthority": true
-  }
+  "ApiBaseUrl": "https://localhost:7146/"
 }
 ```
 
 | Key | Required | Description |
 | --- | --- | --- |
 | `ApiBaseUrl` | yes | Base URL of `PartsOrderTracker.API`. Keep the trailing slash. |
-| `ApiScope` | yes | Delegated API permission requested for the signed-in user. |
-| `AzureAd:Authority` | yes | Tenant-specific Microsoft identity platform authority. |
-| `AzureAd:ClientId` | yes | Client ID of the frontend SPA application registration. |
-| `AzureAd:ValidateAuthority` | yes | Enables validation of the configured authority. |
 
-The values in this file are identifiers and public client settings, not secrets.
-Never add client secrets, passwords, private keys, or database connection strings
-to a Blazor WebAssembly application.
+The only browser-visible setting is the API base URL. Signing keys and database
+credentials stay on the API and must never be added to a Blazor WebAssembly
+application.
 
-### Microsoft Entra ID setup
+### Account store
 
-The SPA application registration must include the local redirect URIs used by
-the application, including the authentication callback path. For the default
-HTTPS launch profile, configure at least:
-
-```text
-https://localhost:7053/authentication/login-callback
-https://localhost:7053/authentication/logout-callback
-```
-
-The SPA must also have delegated permission to the API's `access_as_user` scope.
-The scope configured in `ApiScope` must match the scope exposed by the API
-application registration.
+Accounts live in the API's MongoDB database (`users` collection). The API hashes
+passwords with Argon2id and issues its own JWTs, so no external identity provider
+is required. Registration and sign-in are handled by `POST /api/auth/register`
+and `POST /api/auth/login`.
 
 ## Running locally
 
@@ -164,42 +145,32 @@ required by the SignalR browser connection.
 
 ## Authentication
 
-Authentication is provided by
-`Microsoft.Authentication.WebAssembly.Msal`. The application uses redirect-based
-login:
+Accounts are self-hosted: `POST /api/auth/register` creates a user with a
+username and password (stored in MongoDB as an Argon2id hash) and returns a JWT,
+and `POST /api/auth/login` returns one for valid credentials. There is no
+external identity provider and no redirect-based sign-in.
 
-```text
-UI → Microsoft Entra ID → /authentication/login-callback → UI
-```
+The token is kept in `localStorage` under the `authToken` key.
+`JwtAuthenticationStateProvider` decodes it for the UI (user name and expiry) and
+turns it into the Blazor `AuthenticationState`; an expired token is discarded on
+load.
 
-The named `PartsApi` HTTP client uses an `AuthorizationMessageHandler`. For
-requests sent to `ApiBaseUrl`, the handler obtains a token for `ApiScope` and
-adds it to the request:
+The named `PartsApi` HTTP client uses `BearerTokenHandler`, which adds the token to
+every request:
 
 ```http
-Authorization: Bearer <access-token>
+Authorization: Bearer <jwt>
 ```
 
-Authentication-related routes are handled by `RemoteAuthenticatorView` at:
+Sign-in is available at `/login`, account creation at `/register`, and both pages
+link to each other. `/`, `/cart`, and `/orders` are marked `[Authorize]`, so
+unauthenticated visitors are redirected to `/login?returnUrl=...`. The navigation
+menu shows the signed-in username and a logout button.
 
-```text
-/authentication/{action}
-```
-
-The navigation menu displays the current user name after sign-in and provides
-login or logout actions as appropriate.
-
-The current SignalR connection is created separately from the authorized
-`PartsApi` HTTP client and does not attach an API access token. After connecting,
-the UI obtains the user's object ID from the local authentication state and sends
-it to the hub's `Subscribe` method. See [Real-time order updates](#real-time-order-updates)
-for the complete flow and its security considerations.
-
-Browsing the application shell does not itself require an `[Authorize]`
-attribute. However, the parts and order data come from secured API endpoints.
-When a token is unavailable during part loading, the application redirects the
-user to the login flow. Adding items to the cart and placing an order are also
-disabled or rejected for unauthenticated users.
+The SignalR connection presents the same token through the connection's
+`AccessTokenProvider`. The hub requires authorization and derives the user's
+group from the token's subject claim, so the client cannot choose another user's
+group.
 
 ## Routes and pages
 
@@ -208,7 +179,8 @@ disabled or rejected for unauthenticated users.
 | `/` | `Home.razor` | Displays the parts catalog through the `Parts` component. |
 | `/cart` | `Cart.razor` | Displays cart contents, quantities, totals, and the order action. |
 | `/orders` | `Orders.razor` | Displays the authenticated user's order history. |
-| `/authentication/{action}` | `Authentication.razor` | Handles MSAL login, logout, and callback actions. |
+| `/login` | `Login.razor` | Username/password sign-in form. |
+| `/register` | `Register.razor` | Account creation form; signs in on success. |
 | `/not-found` | `NotFound.razor` | Displays the fallback page for unknown routes. |
 
 ### Parts catalog
@@ -260,7 +232,7 @@ page refreshes automatically. Each order can be expanded to show:
 | `CartBadge` | Displays the current total cart quantity in the navigation menu. |
 | `OrderCard` | Displays a collapsible order summary, timeline, items, and totals. |
 | `LoginDisplay` | Displays login or logout controls and the authenticated user name. |
-| `RedirectToLogin` | Starts the MSAL login redirect for unauthenticated access. |
+| `RedirectToLogin` | Redirects unauthenticated visitors to `/login`. |
 
 Components that subscribe to service events implement `IDisposable` and remove
 their event handlers when they are disposed.
@@ -295,7 +267,7 @@ lookup, and toggle operations, persists the set in `localStorage`, and publishes
 changes through the `Changed` event.
 
 Favorites are local to the current browser profile and are not synchronized with
-the API or tied to a Microsoft Entra user account.
+the API or tied to a user account.
 
 ### `OrderNotificationService`
 
@@ -304,9 +276,8 @@ page. It:
 
 - builds the hub URL from `ApiBaseUrl` and `/hubs/orders`;
 - starts a connection with automatic reconnect enabled;
-- resolves the signed-in user ID from `oid`, the Microsoft object-identifier
-  claim, `nameidentifier`, or `sub`;
-- invokes `Subscribe(userId)` after connecting;
+- attaches the stored JWT through the connection's `AccessTokenProvider`;
+- invokes `Subscribe()` after connecting;
 - listens for `OrderStatusChanged` messages;
 - calls `CartService.RefreshOrdersAsync()` when a notification arrives;
 - disposes the hub connection when the scoped service is disposed.
@@ -316,19 +287,21 @@ object already exists, it does not create a second one.
 
 ## Browser storage
 
-The application uses two `localStorage` entries:
+The application uses three `localStorage` entries:
 
 | Key | Content | Lifetime |
 | --- | --- | --- |
 | `cart` | Serialized array of `CartItem` objects. | Until cleared by the user, browser, application, or a successful order. |
 | `favorites` | Serialized set of favorite part IDs. | Until cleared by the user, browser, or application. |
+| `authToken` | JWT returned by `/api/auth/login` or `/api/auth/register`. | Until logout, expiry, or cleared site data. |
 
-This data is available to scripts running under the same origin. Do not store
-access tokens, secrets, or sensitive personal information in these entries.
+Everything in `localStorage` is readable by scripts running under the same origin.
+The JWT is kept there because a Blazor WebAssembly client has no server-side
+session; a strict Content Security Policy limits the exposure.
 
-Clearing site data removes the cart and favorites. Because these entries are not
-associated with a user account, different users of the same browser profile also
-share the stored cart and favorite state.
+Clearing site data signs the user out and removes the cart and favorites. Because
+the cart and favorites are not associated with an account, different users of the
+same browser profile share that state.
 
 ## API integration
 
@@ -336,6 +309,8 @@ The UI uses the named `PartsApi` client for all backend requests.
 
 | UI operation | Method and endpoint | Used by |
 | --- | --- | --- |
+| Register an account | `POST /api/auth/register` | `AuthService` (`/register`) |
+| Sign in | `POST /api/auth/login` | `AuthService` (`/login`) |
 | Load the catalog | `GET /api/parts` | `Parts` page |
 | Load current user's orders | `GET /api/orders/my` | `CartService` |
 | Refresh part details for order items | `GET /api/parts` | `CartService` |
@@ -355,9 +330,9 @@ Order creation request:
 }
 ```
 
-The API base URL must use an origin allowed by the backend's CORS policy. The
-API's Entra configuration must accept tokens issued for the scope requested by
-the UI.
+The API base URL must use an origin allowed by the backend's CORS policy. The API
+must be configured with the same `Auth:SigningKey`, `Auth:Issuer`, and
+`Auth:Audience` values used to issue and validate the tokens.
 
 ## Real-time order updates
 
@@ -371,15 +346,15 @@ Live updates are activated when the user opens the `/orders` page.
 {ApiBaseUrl}/hubs/orders
 ```
 
-It reads the signed-in user's object ID from the authentication claims and calls:
+The connection authenticates with the stored JWT and calls:
 
 ```text
-Subscribe(userId)
+Subscribe()
 ```
 
-The API places the connection in the SignalR group named after that user
-ID. The external status-processing worker posts the event to the API, which
-sends it to the same group.
+The API places the connection in the SignalR group named after the token's user
+id (`sub`). The external status-processing worker posts the event to the API,
+which sends it to the same group.
 
 ### Notification contract
 
@@ -415,7 +390,7 @@ price.
 
 ```text
 External status worker
-        │  POST /internal/orders/notify → group: user oid
+        │  POST /internal/orders/notify → group: user id
         ▼
 API (hosts the SignalR hub)
         │  OrderStatusChanged
@@ -502,8 +477,8 @@ Browser
 │                    │
 │                    └── named HttpClient: PartsApi
 │                              │
-│                              ├── AuthorizationMessageHandler
-│                              │       └── MSAL / Microsoft Entra ID
+│                              ├── BearerTokenHandler
+│                              │       └── authToken in localStorage (JWT)
 │                              │
 │                              └── PartsOrderTracker.API
 │                                      └── MongoDB
@@ -522,7 +497,7 @@ Typical order flow:
 1. The catalog loads parts from the API.
 2. The user adds in-stock parts to the locally persisted cart.
 3. The cart creates an `items` request from its current state.
-4. The authorization handler attaches an access token.
+4. The bearer-token handler attaches the stored JWT.
 5. The API validates and creates the order.
 6. The UI clears the cart and refreshes the order history.
 7. When the worker later changes the order status, it posts the change to the
@@ -531,7 +506,7 @@ Typical order flow:
 
 ## Error handling and known behavior
 
-- If part loading cannot acquire an access token, the UI starts the login flow.
+- Unauthenticated visitors are redirected to `/login` before protected pages load.
 - `CartService` ignores an `HttpRequestException` during its initial order load,
   allowing the rest of the client to initialize without order data.
 - Order placement displays the message from an `HttpRequestException` in an
@@ -549,9 +524,8 @@ Typical order flow:
   receiving further group messages.
 - `StartAsync()` leaves a failed connection object assigned. A later call does
   not retry startup unless the service is recreated.
-- The current hub subscription trusts a user ID sent by the browser and the UI
-  does not attach an access token to the SignalR connection. Production systems
-  should authenticate the hub and derive the group from server-side claims.
+- The hub requires a valid JWT and derives the subscription group from the
+  token's subject claim, so a client cannot subscribe to another user's group.
 - The UI interprets API price values as euro cents and divides them by 100 for
   display. The API model itself does not declare either a currency or a minor-unit
   convention, so both applications must keep this contract synchronized.
@@ -564,8 +538,9 @@ hosted by a static web server, CDN, or ASP.NET Core host.
 
 For each deployed environment:
 
-1. Set the correct `ApiBaseUrl`, `ApiScope`, Entra authority, and SPA client ID.
-2. Register the deployed authentication callback URLs in Microsoft Entra ID.
+1. Set the correct `ApiBaseUrl`.
+2. Configure `Auth:SigningKey` (at least 32 bytes), `Auth:Issuer`, and
+   `Auth:Audience` on the API; every instance must share them.
 3. Configure the shared `Internal:NotifySecret` for the API and the Worker, and
    deploy the compatible status-notification publisher.
 4. Add the deployed UI origin to the API's CORS policy and allow credentials.

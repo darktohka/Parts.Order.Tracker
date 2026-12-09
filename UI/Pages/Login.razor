@@ -1,0 +1,95 @@
+@page "/login"
+@using UI.Services.Auth
+@inject AuthService Auth
+@inject JwtAuthenticationStateProvider AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in</PageTitle>
+
+<div class="auth-page">
+  <div class="auth-card">
+    <h1>Sign in</h1>
+    <p class="auth-subtitle">Use your Parts Order Tracker account.</p>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+      <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    <form @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+      <div class="mb-3">
+        <label class="form-label" for="username">Username</label>
+        <input id="username" class="form-control" autocomplete="username"
+               @bind="username" @bind:event="oninput" />
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="password">Password</label>
+        <input id="password" type="password" class="form-control" autocomplete="current-password"
+               @bind="password" @bind:event="oninput" />
+      </div>
+      <button type="submit" class="btn btn-primary w-100" disabled="@busy">
+        @(busy ? "Signing in..." : "Sign in")
+      </button>
+    </form>
+
+    <p class="auth-switch">No account yet? <a href="@RegisterUrl">Create one</a></p>
+  </div>
+</div>
+
+@code {
+  [SupplyParameterFromQuery(Name = "returnUrl")]
+  public string? ReturnUrl { get; set; }
+
+  private string username = string.Empty;
+  private string password = string.Empty;
+  private string? error;
+  private bool busy;
+
+  private string RegisterUrl => SafeReturnUrl.Of(ReturnUrl) is { Length: > 0 } returnUrl
+    ? $"register?returnUrl={Uri.EscapeDataString(returnUrl)}"
+    : "register";
+
+  protected override async Task OnInitializedAsync()
+  {
+    if ((await AuthState.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true)
+    {
+      NavigateAfterSignIn();
+    }
+  }
+
+  private async Task SubmitAsync()
+  {
+    if (busy)
+    {
+      return;
+    }
+
+    error = null;
+    if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
+    {
+      error = "Enter your username and password.";
+      return;
+    }
+
+    busy = true;
+    try
+    {
+      var result = await Auth.LoginAsync(username.Trim(), password);
+      if (result.Succeeded)
+      {
+        NavigateAfterSignIn();
+      }
+      else
+      {
+        error = result.Error;
+      }
+    }
+    finally
+    {
+      busy = false;
+    }
+  }
+
+  private void NavigateAfterSignIn() =>
+    Navigation.NavigateTo(SafeReturnUrl.Of(ReturnUrl) ?? Navigation.BaseUri);
+}
