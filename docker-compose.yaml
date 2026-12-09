@@ -20,10 +20,7 @@ services:
       retries: 12
 
   api:
-    build:
-      context: .
-      dockerfile: WebApi/Dockerfile
-    platform: linux/amd64
+    image: registry.sapi.click/MYUSERNAME/parts-order-tracker-api:latest
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       MongoDb__ConnectionString: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-admin}@mongo:27017
@@ -32,16 +29,13 @@ services:
       Auth__SigningKey: ${AUTH_SIGNING_KEY:-}
       Auth__Issuer: ${AUTH_ISSUER:-parts-order-tracker}
       Auth__Audience: ${AUTH_AUDIENCE:-parts-order-tracker-ui}
-      Cors__AllowedOrigins__0: http://localhost:${GATEWAY_PORT:-8080}
+      Cors__AllowedOrigins__0: https://MYDOMAIN.sapi.click
     depends_on:
       mongo:
         condition: service_healthy
 
   worker:
-    build:
-      context: .
-      dockerfile: Worker/Dockerfile
-    platform: linux/amd64
+    image: registry.sapi.click/MYUSERNAME/parts-order-tracker-worker:latest
     environment:
       MongoDb__ConnectionString: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-admin}@mongo:27017
       MongoDb__DatabaseName: ${MONGO_DATABASE:-Parts_order_tracker_dev}
@@ -56,12 +50,9 @@ services:
         condition: service_started
 
   ui:
-    build:
-      context: .
-      dockerfile: UI/Dockerfile
-    platform: linux/amd64
+    image: registry.sapi.click/MYUSERNAME/parts-order-tracker-ui:latest
     environment:
-      API_BASE_URL: http://localhost:${GATEWAY_PORT:-8080}/api/
+      API_BASE_URL: https://MYUSERNAME.sapi.click/api/
     depends_on:
       - api
 
@@ -69,7 +60,7 @@ services:
     image: caddy:2-alpine
     platform: linux/amd64
     ports:
-      - "${GATEWAY_PORT:-8080}:80"
+      - "80:80"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./data/caddy:/data

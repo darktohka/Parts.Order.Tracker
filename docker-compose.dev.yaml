@@ -1,0 +1,78 @@
+name: parts-order-tracker
+
+services:
+  mongo:
+    image: mongo:8
+    platform: linux/amd64
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-admin}
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - ./data/mongo:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mongosh --quiet --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand('ping').ok"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: WebApi/Dockerfile
+    platform: linux/amd64
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      MongoDb__ConnectionString: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-admin}@mongo:27017
+      MongoDb__DatabaseName: ${MONGO_DATABASE:-Parts_order_tracker_dev}
+      Internal__NotifySecret: ${INTERNAL_NOTIFY_SECRET:-local-dev-secret}
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:-}
+      Auth__Issuer: ${AUTH_ISSUER:-parts-order-tracker}
+      Auth__Audience: ${AUTH_AUDIENCE:-parts-order-tracker-ui}
+      Cors__AllowedOrigins__0: http://localhost:${GATEWAY_PORT:-8080}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Worker/Dockerfile
+    platform: linux/amd64
+    environment:
+      MongoDb__ConnectionString: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-admin}@mongo:27017
+      MongoDb__DatabaseName: ${MONGO_DATABASE:-Parts_order_tracker_dev}
+      Api__BaseUrl: http://api:8080/
+      Api__NotifySecret: ${INTERNAL_NOTIFY_SECRET:-local-dev-secret}
+      Worker__PollIntervalSeconds: ${WORKER_POLL_INTERVAL_SECONDS:-5}
+      Worker__ProcessingDelaySeconds: ${WORKER_PROCESSING_DELAY_SECONDS:-15}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+  ui:
+    build:
+      context: .
+      dockerfile: UI/Dockerfile
+    platform: linux/amd64
+    environment:
+      API_BASE_URL: http://localhost:${GATEWAY_PORT:-8080}/api/
+    depends_on:
+      - api
+
+  caddy:
+    image: caddy:2-alpine
+    platform: linux/amd64
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+    depends_on:
+      - api
+      - ui
