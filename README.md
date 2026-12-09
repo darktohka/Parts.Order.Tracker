@@ -9,8 +9,8 @@ Open `Sapientia_Workshop_2026.slnx` to work on all three apps.
 ## Docker
 
 ```bash
-cp docker-compose.env.example docker-compose.env   # set a random AUTH_SIGNING_KEY
-docker compose --env-file docker-compose.env up --build
+cp .env.example .env   # set a random AUTH_SIGNING_KEY
+docker compose up --build
 ```
 
 - UI: http://localhost:8080

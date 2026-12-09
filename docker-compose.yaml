@@ -29,7 +29,7 @@ services:
       Auth__SigningKey: ${AUTH_SIGNING_KEY:-}
       Auth__Issuer: ${AUTH_ISSUER:-parts-order-tracker}
       Auth__Audience: ${AUTH_AUDIENCE:-parts-order-tracker-ui}
-      Cors__AllowedOrigins__0: https://MYDOMAIN.sapi.click
+      Cors__AllowedOrigins__0: ${BASE_URL:-https://MYDOMAIN.sapi.click}
     depends_on:
       mongo:
         condition: service_healthy
@@ -52,7 +52,7 @@ services:
   ui:
     image: registry.sapi.click/MYUSERNAME/parts-order-tracker-ui:latest
     environment:
-      API_BASE_URL: https://MYUSERNAME.sapi.click/api/
+      API_BASE_URL: ${BASE_URL:-https://MYUSERNAME.sapi.click}/api/
     depends_on:
       - api
 
